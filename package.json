@@ -1,0 +1,53 @@
+{
+  "name": "@farryq/contextdiff",
+  "version": "0.1.0",
+  "description": "Zero-dependency AI Agent context bundle diff CLI — compare CLAUDE.md/AGENTS.md, system prompts, MCP configs & tool JSON Schemas between two directories for exact token delta, cache-prefix shifts, tool changes & monthly USD impact in CI.",
+  "type": "module",
+  "license": "MIT",
+  "author": "farryq",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/farryq/contextdiff.git"
+  },
+  "homepage": "https://github.com/farryq/contextdiff#readme",
+  "bugs": {
+    "url": "https://github.com/farryq/contextdiff/issues"
+  },
+  "keywords": [
+    "context-window",
+    "tokens",
+    "diff",
+    "llm-cost",
+    "finops",
+    "claude-code",
+    "mcp",
+    "prompt-caching",
+    "ai-agents",
+    "cli"
+  ],
+  "bin": {
+    "contextdiff": "dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.4"
+  }
+}
