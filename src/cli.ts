@@ -1,14 +1,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { diffContextBundles, loadContextBundle, renderDiffTerminal } from "./diff.js";
+import { diffContextBundles, loadContextBundle, renderDiffMarkdown, renderDiffTerminal } from "./diff.js";
+import { loadContextBundleFromGitRef } from "./git.js";
 
 function argVal(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-function runDemo(isJson: boolean, model?: string): void {
+function runDemo(isJson: boolean, model?: string, isMarkdown = false): void {
   const tmpA = fs.mkdtempSync(path.join(os.tmpdir(), "contextdiff-a-"));
   const tmpB = fs.mkdtempSync(path.join(os.tmpdir(), "contextdiff-b-"));
   try {
@@ -49,7 +50,13 @@ function runDemo(isJson: boolean, model?: string): void {
     );
 
     const report = diffContextBundles(loadContextBundle(tmpA), loadContextBundle(tmpB), { model });
-    console.log(isJson ? JSON.stringify(report, null, 2) : renderDiffTerminal(report));
+    console.log(
+      isJson
+        ? JSON.stringify(report, null, 2)
+        : isMarkdown
+          ? renderDiffMarkdown(report)
+          : renderDiffTerminal(report)
+    );
   } finally {
     fs.rmSync(tmpA, { recursive: true, force: true });
     fs.rmSync(tmpB, { recursive: true, force: true });
@@ -59,40 +66,57 @@ function runDemo(isJson: boolean, model?: string): void {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`contextdiff v0.1.0 — Compare AI Agent context bundles (rules, prompts, MCP, schemas) for token & cost deltas
+    console.log(`contextdiff v0.2.0 — Compare AI Agent context bundles (rules, prompts, MCP, schemas) for token & cost deltas
 
 Usage:
-  contextdiff <beforeDir> <afterDir> [--model claude-sonnet-4] [--max-delta-tokens 500] [--ci] [--json]
-  contextdiff --demo [--model claude-sonnet-4] [--json]`);
+  contextdiff <beforeDir> <afterDir> [--model claude-sonnet-4] [--max-delta-tokens 500] [--ci] [--markdown] [--json]
+  contextdiff <refA..refB> [--model claude-sonnet-4] [--max-delta-tokens 500] [--ci] [--markdown] [--json]
+  contextdiff --demo [--model claude-sonnet-4] [--markdown] [--json]`);
     return;
   }
 
   const isJson = args.includes("--json");
+  const isMarkdown = args.includes("--markdown");
   const isCi = args.includes("--ci");
   const model = argVal(args, "--model");
   const maxDeltaRaw = argVal(args, "--max-delta-tokens");
   const maxDelta = maxDeltaRaw && Number.isFinite(Number(maxDeltaRaw)) ? Number(maxDeltaRaw) : undefined;
 
   if (args.includes("--demo")) {
-    runDemo(isJson, model);
+    runDemo(isJson, model, isMarkdown);
     return;
   }
 
   const flagsWithValues = new Set(["--model", "--max-delta-tokens"]);
   const positionals = args.filter((a, i) => !a.startsWith("-") && !flagsWithValues.has(args[i - 1] ?? ""));
 
-  if (positionals.length < 2) {
-    console.error("Error: provide <beforeDir> <afterDir> or --demo");
+  let report;
+  if (positionals.length === 1 && positionals[0].includes("..")) {
+    const [refA, refB] = positionals[0].split("..");
+    report = diffContextBundles(
+      loadContextBundleFromGitRef(refA || "HEAD~1"),
+      loadContextBundleFromGitRef(refB || "HEAD"),
+      { model }
+    );
+  } else if (positionals.length >= 2) {
+    report = diffContextBundles(
+      loadContextBundle(positionals[0]),
+      loadContextBundle(positionals[1]),
+      { model }
+    );
+  } else {
+    console.error("Error: provide <beforeDir> <afterDir>, <refA..refB>, or --demo");
     process.exitCode = 2;
     return;
   }
 
-  const report = diffContextBundles(
-    loadContextBundle(positionals[0]),
-    loadContextBundle(positionals[1]),
-    { model }
+  console.log(
+    isJson
+      ? JSON.stringify(report, null, 2)
+      : isMarkdown
+        ? renderDiffMarkdown(report)
+        : renderDiffTerminal(report)
   );
-  console.log(isJson ? JSON.stringify(report, null, 2) : renderDiffTerminal(report));
 
   if (isCi && maxDelta !== undefined && report.deltaTokens > maxDelta) {
     process.exitCode = 1;

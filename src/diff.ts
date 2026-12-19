@@ -53,7 +53,7 @@ export function estimateTokens(text: string): number {
   return text.length === 0 ? 0 : Math.ceil(text.length / 3.8);
 }
 
-function classifyContextArea(relPath: string): ContextArea | null {
+export function classifyContextArea(relPath: string): ContextArea | null {
   const lowerRel = relPath.toLowerCase();
   const base = path.basename(lowerRel);
 
@@ -284,6 +284,46 @@ export function renderDiffTerminal(report: ContextDiffReport): string {
     }
   } else {
     lines.push("", "  ✓ No AI context bundle changes detected.");
+  }
+
+  return lines.join("\n");
+}
+
+export function renderDiffMarkdown(report: ContextDiffReport): string {
+  const sign = report.deltaTokens >= 0 ? "+" : "";
+  const usdSign = report.estimatedDeltaUsdPer10kTurns >= 0 ? "+" : "";
+  const lines = [
+    `### 🤖 contextdiff Report (\`${report.model}\`)`,
+    "",
+    `| Metric | Before | After | Delta |`,
+    `| :--- | ---: | ---: | ---: |`,
+    `| **Total Tokens** | ${report.beforeTotalTokens} | ${report.afterTotalTokens} | **${sign}${report.deltaTokens} (${sign}${report.deltaPct}%)** |`,
+    `| **Est. Cost / 10k Turns** | — | — | **${usdSign}$${report.estimatedDeltaUsdPer10kTurns.toFixed(2)}** |`,
+    "",
+    `| Area | Before | After | Delta |`,
+    `| :--- | ---: | ---: | ---: |`,
+    ...Object.entries(report.areaDeltas).map(([area, d]) => {
+      const s = d.deltaTokens >= 0 ? "+" : "";
+      return `| \`${area}\` | ${d.beforeTokens} | ${d.afterTokens} | ${s}${d.deltaTokens} |`;
+    }),
+  ];
+
+  if (report.mcpServersAdded.length > 0 || report.mcpServersRemoved.length > 0) {
+    lines.push("", "**MCP Server Changes:**");
+    if (report.mcpServersAdded.length > 0) lines.push(`- Added: ${report.mcpServersAdded.map((s) => `\`${s}\``).join(", ")}`);
+    if (report.mcpServersRemoved.length > 0) lines.push(`- Removed: ${report.mcpServersRemoved.map((s) => `\`${s}\``).join(", ")}`);
+  }
+
+  const changed = report.files.filter((f) => f.status !== "unchanged");
+  if (changed.length > 0) {
+    lines.push("", "| Status | File | Tokens | Prefix Reused |", "| :--- | :--- | ---: | ---: |");
+    for (const f of changed) {
+      const s = f.deltaTokens >= 0 ? "+" : "";
+      const prefix = f.status === "modified" ? `${f.sharedPrefixPct}%` : "—";
+      lines.push(`| \`${f.status}\` | \`${f.relPath}\` | ${f.beforeTokens} → ${f.afterTokens} (${s}${f.deltaTokens}) | ${prefix} |`);
+    }
+  } else {
+    lines.push("", "No AI context bundle changes detected.");
   }
 
   return lines.join("\n");
