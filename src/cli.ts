@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { diffContextBundles, loadContextBundle, renderDiffMarkdown, renderDiffTerminal } from "./diff.js";
+import {
+  diffContextBundles,
+  evaluateGates,
+  loadContextBundle,
+  renderDiffMarkdown,
+  renderDiffTerminal,
+  type GateOptions,
+} from "./diff.js";
 import { loadContextBundleFromGitRef } from "./git.js";
 
 function argVal(args: string[], flag: string): string | undefined {
@@ -9,7 +16,7 @@ function argVal(args: string[], flag: string): string | undefined {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-function runDemo(isJson: boolean, model?: string, isMarkdown = false): void {
+function runDemo(isJson: boolean, model: string | undefined, isMarkdown: boolean, isCi: boolean, gates: GateOptions): void {
   const tmpA = fs.mkdtempSync(path.join(os.tmpdir(), "contextdiff-a-"));
   const tmpB = fs.mkdtempSync(path.join(os.tmpdir(), "contextdiff-b-"));
   try {
@@ -57,6 +64,13 @@ function runDemo(isJson: boolean, model?: string, isMarkdown = false): void {
           ? renderDiffMarkdown(report)
           : renderDiffTerminal(report)
     );
+    if (isCi) {
+      const gate = evaluateGates(report, gates);
+      if (!gate.passed) {
+        if (!isJson) console.error(`\nCI Gate FAILED:\n${gate.failures.map((f) => `  - ${f}`).join("\n")}`);
+        process.exitCode = 1;
+      }
+    }
   } finally {
     fs.rmSync(tmpA, { recursive: true, force: true });
     fs.rmSync(tmpB, { recursive: true, force: true });
@@ -66,12 +80,12 @@ function runDemo(isJson: boolean, model?: string, isMarkdown = false): void {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`contextdiff v0.2.0 — Compare AI Agent context bundles (rules, prompts, MCP, schemas) for token & cost deltas
+    console.log(`contextdiff v0.3.0 — Compare AI Agent context bundles (rules, prompts, MCP, schemas) for token & cost deltas
 
 Usage:
-  contextdiff <beforeDir> <afterDir> [--model claude-sonnet-4] [--max-delta-tokens 500] [--ci] [--markdown] [--json]
-  contextdiff <refA..refB> [--model claude-sonnet-4] [--max-delta-tokens 500] [--ci] [--markdown] [--json]
-  contextdiff --demo [--model claude-sonnet-4] [--markdown] [--json]`);
+  contextdiff <beforeDir> <afterDir> [--model claude-sonnet-4] [--max-delta-tokens 500] [--max-cost-usd 50] [--min-prefix-pct 80] [--ci] [--markdown] [--json]
+  contextdiff <refA..refB> [--model claude-sonnet-4] [--max-delta-tokens 500] [--max-cost-usd 50] [--min-prefix-pct 80] [--ci] [--markdown] [--json]
+  contextdiff --demo [--model claude-sonnet-4] [--ci] [--max-cost-usd 50] [--min-prefix-pct 80] [--markdown] [--json]`);
     return;
   }
 
@@ -79,15 +93,22 @@ Usage:
   const isMarkdown = args.includes("--markdown");
   const isCi = args.includes("--ci");
   const model = argVal(args, "--model");
-  const maxDeltaRaw = argVal(args, "--max-delta-tokens");
-  const maxDelta = maxDeltaRaw && Number.isFinite(Number(maxDeltaRaw)) ? Number(maxDeltaRaw) : undefined;
+  const numArg = (flag: string): number | undefined => {
+    const raw = argVal(args, flag);
+    return raw !== undefined && Number.isFinite(Number(raw)) ? Number(raw) : undefined;
+  };
+  const gates: GateOptions = {
+    maxDeltaTokens: numArg("--max-delta-tokens"),
+    maxCostUsd: numArg("--max-cost-usd"),
+    minPrefixPct: numArg("--min-prefix-pct"),
+  };
 
   if (args.includes("--demo")) {
-    runDemo(isJson, model, isMarkdown);
+    runDemo(isJson, model, isMarkdown, isCi, gates);
     return;
   }
 
-  const flagsWithValues = new Set(["--model", "--max-delta-tokens"]);
+  const flagsWithValues = new Set(["--model", "--max-delta-tokens", "--max-cost-usd", "--min-prefix-pct"]);
   const positionals = args.filter((a, i) => !a.startsWith("-") && !flagsWithValues.has(args[i - 1] ?? ""));
 
   let report;
@@ -118,8 +139,12 @@ Usage:
         : renderDiffTerminal(report)
   );
 
-  if (isCi && maxDelta !== undefined && report.deltaTokens > maxDelta) {
-    process.exitCode = 1;
+  if (isCi) {
+    const gate = evaluateGates(report, gates);
+    if (!gate.passed) {
+      if (!isJson) console.error(`\nCI Gate FAILED:\n${gate.failures.map((f) => `  - ${f}`).join("\n")}`);
+      process.exitCode = 1;
+    }
   }
 }
 

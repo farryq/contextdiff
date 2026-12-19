@@ -328,3 +328,36 @@ export function renderDiffMarkdown(report: ContextDiffReport): string {
 
   return lines.join("\n");
 }
+
+export interface GateOptions {
+  maxDeltaTokens?: number;
+  maxCostUsd?: number;
+  minPrefixPct?: number;
+}
+
+export interface GateResult {
+  passed: boolean;
+  failures: string[];
+}
+
+export function evaluateGates(report: ContextDiffReport, options: GateOptions): GateResult {
+  const failures: string[] = [];
+  if (options.maxDeltaTokens !== undefined && report.deltaTokens > options.maxDeltaTokens) {
+    failures.push(`token delta +${report.deltaTokens} exceeds --max-delta-tokens ${options.maxDeltaTokens}`);
+  }
+  if (options.maxCostUsd !== undefined && report.estimatedDeltaUsdPer10kTurns > options.maxCostUsd) {
+    failures.push(
+      `cost delta +$${report.estimatedDeltaUsdPer10kTurns.toFixed(2)}/10k turns exceeds --max-cost-usd $${options.maxCostUsd.toFixed(2)}`
+    );
+  }
+  if (options.minPrefixPct !== undefined) {
+    for (const f of report.files) {
+      if (f.status === "modified" && f.sharedPrefixPct < options.minPrefixPct) {
+        failures.push(
+          `${f.relPath} prefix reuse ${f.sharedPrefixPct}% is below --min-prefix-pct ${options.minPrefixPct}%`
+        );
+      }
+    }
+  }
+  return { passed: failures.length === 0, failures };
+}
