@@ -1,0 +1,35 @@
+name: "contextdiff AI Context Bundle Diff"
+description: "Diff AI Agent context bundles (CLAUDE.md, prompts, mcp.json, schemas) across git refs for token, cache-prefix & cost deltas."
+author: "farryq"
+branding:
+  icon: "git-pull-request"
+  color: "blue"
+inputs:
+  range:
+    description: "Git ref range to diff (e.g. origin/main..HEAD)"
+    required: false
+    default: "HEAD~1..HEAD"
+  model:
+    description: "Model for cost estimation"
+    required: false
+    default: "claude-sonnet-4"
+  max-delta-tokens:
+    description: "Maximum allowed token growth"
+    required: false
+    default: "500"
+  markdown-summary:
+    description: "Append Markdown diff report to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - shell: bash
+      run: |
+        if [ "${{ inputs.markdown-summary }}" = "true" ]; then
+          npx -y @farryq/contextdiff@0.4.0 "${{ inputs.range }}" --model "${{ inputs.model }}" --markdown >> "$GITHUB_STEP_SUMMARY"
+        fi
+        npx -y @farryq/contextdiff@0.4.0 "${{ inputs.range }}" --model "${{ inputs.model }}" --max-delta-tokens "${{ inputs.max-delta-tokens }}" --ci

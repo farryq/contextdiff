@@ -33,6 +33,17 @@ const report = diffContextBundles(loadContextBundle("./before"), loadContextBund
 console.log(renderDiffTerminal(report));
 ```
 
+## GitHub Actions
+
+```yaml
+- uses: farryq/contextdiff@v0.4.0
+  with:
+    range: origin/main..HEAD
+    model: claude-sonnet-4
+    max-delta-tokens: "500"
+    markdown-summary: "true"
+```
+
 ## License
 
 MIT © farryq

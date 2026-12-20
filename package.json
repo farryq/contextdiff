@@ -1,6 +1,6 @@
 {
   "name": "@farryq/contextdiff",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zero-dependency AI Agent context bundle diff CLI — compare CLAUDE.md/AGENTS.md, system prompts, MCP configs & tool JSON Schemas between two directories for exact token delta, cache-prefix shifts, tool changes & monthly USD impact in CI.",
   "type": "module",
   "license": "MIT",
